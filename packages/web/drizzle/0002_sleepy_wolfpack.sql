@@ -1,0 +1,1 @@
+ALTER TABLE `user` ADD `owner_id` text;

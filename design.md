@@ -1,0 +1,7 @@
+# Cash Point — direction visuelle
+Inspiration : la maquette Android fournie (bleu, jaune, opérateurs, raccourcis métier), réinterprétée comme un outil de gestion financière sobre. Pas de photographie décorative : les chiffres et les flux sont le sujet.
+- Palette : encre #102343, nuit #101E36, bleu profond #163661, ambre #FFC64C, fond #F5F7FB, surfaces blanches, traits #E6EAF1, gris secondaire #52637C. Vert et ambre portent un état; les opérateurs ont leurs propres nuances comme repères.
+- Typo : Manrope 400/500/600/700/800; titres 30–34, sections 18, textes 13–15. Chiffres larges tabulaires. Petits libellés espacés.
+- Mise en page : grille espacée, panneau latéral fixe dès 950 px; écran mobile vertical avec barre d’onglets et action centrale ambre. Grand bandeau de caisse bleu avec motif topographique en ligne, cartes de comptes blanches, mini-graphe intégré, journal de transactions dense et lisible. Horodatage et statuts en français, devise Ar.
+- Composants : pictogrammes linéaires; cartes rayon 16–24; navigation active par fond teinté; badges avec libellé et point d’état. Cibles tactiles 44 px, focus natif, aucune décision représentée seulement par une couleur.
+- UX : confirmation des impacts financiers, valeurs non connues distinctes de zéro, statuts d’opération, confirmation explicite pour correction, messages clairs hors ligne/démo. Périodes, recherche, panneaux d’action et export depuis l’écran concerné.

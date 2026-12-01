@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.cashpoint_k7a4.runable",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#101E36"
+      },
+      "edgeToEdgeEnabled": true,
+      "allowBackup": false
+    },
+    "extra": {
+      "apiUrl": "https://cashpoi-snjts1w-preview-4200.runable.site/",
+      "applicationId": "cashpoi-snjts1w",
+      "runableAuthIssuer": "https://api.runable.com/api/auth"
+    },
+    "ios": {
+      "bundleIdentifier": "com.cashpoint_k7a4.runable",
+      "supportsTablet": true
+    },
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#101E36"
+    },
+    "name": "Cash Point",
+    "slug": "cash-point",
+    "version": "1.0.0",
+    "scheme": "runable-cashpoi-snjts1w",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-sqlite",
+      "expo-secure-store"
+    ]
+  }
+}
