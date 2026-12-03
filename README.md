@@ -1,12 +1,22 @@
 # Cash Point Management — V1 du cahier V4
 
-Un appareil Android par point, éventuellement plusieurs SIM. L’application tient le registre : elle ne déclenche aucune opération auprès d’un opérateur. L’aperçu s’ouvre sur une démonstration isolée, sans données clients.
+Un appareil Android par point, éventuellement plusieurs SIM. L’application tient le registre : elle ne déclenche aucune opération auprès d’un opérateur. Le mode Démo utilise un registre fictif distinct, sans données clients.
 
 ## Recette rapide de l’aperçu
+
+Au premier lancement, **Commencer** ouvre la connexion professionnelle et **Démo** ouvre le tableau de bord fictif sans compte. Lors des lancements suivants, une session restaurée ouvre le registre ; sinon la page de connexion s’affiche et permet de revenir à la présentation. Pour la recette ci-dessous, choisir **Démo**.
 
 1. Saisir un dépôt MVola de 50 000 Ar, référence `TEST-001`. En attente, l’opération ne change aucun solde.
 2. Dans **Rapprochement SMS → Tester un SMS**, analyser `DEMO MVOLA OUT 50000 MGA REF TEST-001`. Vérifier l’opération confirmée, puis répéter pour vérifier l’absence de doublon comptable.
 3. Dans **Opérations**, ouvrir la transaction et faire une contre-écriture motivée. Dans **Rapports**, filtrer par période, opérateur ou agent et exporter. Dans **Clôture**, renseigner tous les soldes comptés et motiver les écarts.
+
+## Guide tarifaire client
+
+Dans **Opérations → Guide tarifaire**, choisir l’opérateur et saisir le montant pour comparer **Mandefa** (envoi), **Maka** (retrait) et **Mandefa tsy banga** (envoi sans déduction pour le bénéficiaire). Les tranches et les valeurs viennent du guide numérique fourni. La correction de la page 5 remplace le libellé « Envoi hors banque ». À **15 000 Ar sur MVola**, le tarif de la dernière colonne est **1 500 Ar**, même si envoi + retrait vaut **1 200 Ar** ; le calculateur signale l’écart sans modifier le tarif du guide.
+
+Le guide dédié s’applique à MVola et le guide commun à Airtel Money et Orange Money. Pour **2 000 000 Ar**, le guide dédié affiche **15 000 Ar** en retrait ; les tranches du guide commun se chevauchent, donc aucun tarif n’est affiché. Les montants non couverts affichent également **Barème à confirmer**. Aucun guide fourni pour 2Toi et Speed ; aucune colonne de frais de dépôt n’est présente dans les tableaux.
+
+Le formulaire de retrait conserve l’indication **MAKA**. Ces frais client ne sont ni les frais opérateur du point ni sa commission. Ils ne sont pas enregistrés et ne modifient ni les soldes, ni le rapprochement SMS, ni le résultat net.
 
 ## Couverture du cahier V4
 

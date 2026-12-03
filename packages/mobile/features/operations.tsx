@@ -41,6 +41,7 @@ import {
 } from "./ledger";
 import { chooseReceipt, keepReceipt, viewReceipt } from "./receipts";
 import { periods, byPeriod, type Open } from "./dashboard";
+import { quoteWithdrawalFee } from "./client-tariffs";
 export type Save = (l: Ledger, message: string) => void;
 const choices = Object.entries(kinds)
   .filter(([key]) => key !== "reversal")
@@ -87,7 +88,12 @@ export function Operations({
         eyebrow="REGISTRE"
         title="Opérations"
         subtitle="Consultez et recherchez les mouvements du point."
-        action={<Btn title="Nouvelle opération" icon="add" onPress={() => open({ type: "new" })} />}
+        action={
+          <Row style={{ flexWrap: "wrap" }}>
+            <Btn title="Nouvelle opération" icon="add" onPress={() => open({ type: "new" })} />
+            <Btn title="Guide tarifaire" icon="calculator-outline" variant="secondary" onPress={() => open({ type: "tariffs" })} />
+          </Row>
+        }
       />
       <Card style={{ padding: 14, gap: 11 }}>
         <Row style={{ alignItems: "flex-end" }}>
@@ -224,6 +230,8 @@ export function NewOperation({
   ];
   const source = cashOnly ? CASH : list.some((o) => o.id === account) ? account : list[0]?.id || "";
   const n = money(amount);
+  const provider = kind === "withdrawal" ? l.accounts.find((a) => a.id === source)?.provider : undefined;
+  const clientFee = provider ? quoteWithdrawalFee(provider, n) : undefined;
   const extra = cashOnly ? 0 : fee ? money(fee) : 0;
   const rate = rateFor(l, source, kind, n);
   const commission =
@@ -392,6 +400,20 @@ export function NewOperation({
           </View>
         )}
       </Row>
+      {clientFee && clientFee.status !== "invalid" && (
+        <Card style={{ padding: 12, gap: 4, backgroundColor: "#FFF8E8", borderColor: "#F1DEAC" }}>
+          <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }} gap={4}>
+            <T size={12} weight={4}>Frais de retrait client (MAKA)</T>
+            <T size={13} weight={4} color={clientFee.status === "quoted" ? C.ink : "#8D5814"}>
+              {clientFee.status === "quoted" ? ar(clientFee.amount) :
+                clientFee.status === "unsupported" ? "Barème non fourni" : "Barème à confirmer"}
+            </T>
+          </Row>
+          <T size={11} color={C.muted}>
+            À titre indicatif, d’après les guides fournis. Hors commission et sans effet sur le registre.
+          </T>
+        </Card>
+      )}
       {phone && (
         <Field
           label="Numéro client (facultatif, masqué)"

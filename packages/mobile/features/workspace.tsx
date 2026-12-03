@@ -19,6 +19,7 @@ import { load, store } from "./storage";
 import * as NetworkStatus from "expo-network";
 import { Dashboard, type Page, type Open } from "./dashboard";
 import { NewOperation, Operations, EntryDetails, type Save } from "./operations";
+import { TariffGuide } from "./tariff-guide";
 import { Accounts, AccountEditor, ClosurePage, Sms } from "./controls";
 import { Reports } from "./reports";
 import { AlertsPage, AuditPage, Network, Settings } from "./settings";
@@ -37,7 +38,7 @@ import {
   type IconName,
 } from "./ui";
 import { audit, fixture, empty, moment, dateLabel, type Ledger } from "./ledger";
-import { login, logout, restore, refreshSession, sessionExpired, type SessionUser } from "../lib/session";
+import { login, logout, refreshSession, sessionExpired, type SessionUser } from "../lib/session";
 const labels: Record<Page, [string, IconName]> = {
   home: ["Tableau de bord", "grid-outline"],
   operations: ["Opérations", "swap-horizontal-outline"],
@@ -319,13 +320,16 @@ function NavMobile({
     </View>
   );
 }
-function Login({ onLogin }: { onLogin: (u: SessionUser) => void }) {
+export function Login({ onLogin, onBack }: { onLogin: (u: SessionUser) => void; onBack?: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [reveal, setReveal] = useState(false);
   const [err, setErr] = useState("");
   const submit = async () => {
+    if (submitting.current || !email.trim() || !password) return;
+    submitting.current = true;
     setBusy(true);
     setErr("");
     try {
@@ -333,6 +337,7 @@ function Login({ onLogin }: { onLogin: (u: SessionUser) => void }) {
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Connexion indisponible.");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -371,22 +376,25 @@ function Login({ onLogin }: { onLogin: (u: SessionUser) => void }) {
         disabled={!email.trim() || !password || busy}
         onPress={() => void submit()}
       />
+      {onBack && (
+        <Btn title="Retour à la présentation" icon="arrow-back" variant="quiet" disabled={busy} onPress={() => { if (!submitting.current) onBack(); }} />
+      )}
     </View>
   );
 }
-export default function Workspace() {
+export default function Workspace({ initialUser, onLogout }: { initialUser?: SessionUser; onLogout: () => void }) {
   const { width } = useWindowDimensions();
   const desktop = width >= 980;
   const wide = width >= 1150;
   const compact = width < 690;
   const [page, setPage] = useState<Page>("home");
   const [dialog, setDialog] = useState<Parameters<Open>[0] | { type: "menu" } | null>(null);
-  const [l, setLedger] = useState<Ledger>(fixture);
-  const [user, setUser] = useState<SessionUser>(demoUser);
+  const [l, setLedger] = useState<Ledger>(() => initialUser ? empty() : fixture());
+  const [user, setUser] = useState<SessionUser>(initialUser ?? demoUser);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
   const [ready, setReady] = useState(false);
-  const [locked, setLocked] = useState(false);
+  const [locked, setLocked] = useState(!!initialUser && Platform.OS !== "web");
   const [unlockError, setUnlockError] = useState("");
   const [authenticating, setAuthenticating] = useState(false);
   const lockStarted = useRef(0);
@@ -425,17 +433,6 @@ export default function Workspace() {
     });
     return () => listener.remove();
   }, [lockable]);
-  useEffect(() => {
-    let open = true;
-    restore()
-      .then((u) => {
-        if (open && u) switchTo(u);
-      })
-      .catch(() => {});
-    return () => {
-      open = false;
-    };
-  }, []);
   useEffect(() => {
     let live = true;
     storageWrite.current.catch(() => {}).then(() => load(scope))
@@ -530,8 +527,8 @@ export default function Workspace() {
       const recorded = audit(stateRef.current.ledger, "Déconnexion", "Fin de session", agent, now);
       storageWrite.current = storageWrite.current.catch(() => {}).then(() => store(scope, recorded));
     }
-    switchTo(demoUser);
     void logout().catch(() => {});
+    onLogout();
   };
   const quitRef = useRef(quit);
   quitRef.current = quit;
@@ -585,11 +582,15 @@ export default function Workspace() {
             : "Détail du compte"
           : dialog?.type === "login"
             ? "Connexion professionnelle"
-            : "Menu";
+            : dialog?.type === "tariffs"
+              ? "Guide tarifaire"
+              : "Menu";
   const modal = () => {
     switch (dialog?.type) {
       case "new":
         return <NewOperation {...shared} close={close} initial={dialog.kind} />;
+      case "tariffs":
+        return <TariffGuide />;
       case "entry":
         if (!ownEntries.some((e) => e.id === dialog.entry.id)) return <AlertLine message="Cette opération n’est pas accessible avec votre profil." />;
         return <EntryDetails {...shared} close={close} initial={dialog.entry} />;
