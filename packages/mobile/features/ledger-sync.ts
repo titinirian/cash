@@ -16,7 +16,7 @@ type SyncLog = { date: number; result: string; count: number };
 type Meta = { version: number; content?: Payload; pending?: Payload; log: SyncLog[] };
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const isEmpty = (l: Ledger) => !l.entries.length && !l.accounts.length && !l.closures.length && !l.audit.length && !l.messages.length;
-export function useLedgerSync(scope: string, l: Ledger, save: Save, ready: boolean, online: boolean, allowed: boolean) {
+export function useLedgerSync(scope: string, l: Ledger, save: Save, ready: boolean, online: boolean, allowed: boolean, assignmentId?: string) {
   const [meta, set] = useState<Meta>();
   const [event, setEvent] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ export function useLedgerSync(scope: string, l: Ledger, save: Save, ready: boole
   const sending = useRef(false);
   const key = `sync-${scope}`;
   const restore = async () => {
-    if (!allowed || !online || sending.current || !isEmpty(l) || !ready) return;
+    if (!allowed || assignmentId || !online || sending.current || !isEmpty(l) || !ready) return;
     sending.current = true; setBusy(true);
     try {
       const remote = await client.ledgerSync.pull();
@@ -52,7 +52,9 @@ export function useLedgerSync(scope: string, l: Ledger, save: Save, ready: boole
         if (live.current.scope !== scope) return;
         set(m);
       }
-      const r = await client.ledgerSync.push({ base: m.version, content: snapshot });
+      const r = assignmentId
+        ? await client.supervision.push({ assignmentId, base: m.version, content: snapshot })
+        : await client.ledgerSync.push({ base: m.version, content: snapshot });
       m = { version: r.version, content: snapshot, log: [{date: Date.now(), count: snapshot.entries.length, result: `Révision ${r.version} envoyée`}, ...m.log].slice(0, 30) };
       await setMeta(key, m);
       if (live.current.scope === scope) { set(m); setEvent("Révision enregistrée sur le serveur."); }
@@ -74,11 +76,11 @@ export function useLedgerSync(scope: string, l: Ledger, save: Save, ready: boole
   send.current = push;
   const pending = !!meta && !isEmpty(l) && (!!meta.pending || !equal(meta.content, syncContent(l)));
   useEffect(() => {
-    if (!allowed || !l.autoSync || !pending || !online || !ready || busy) return;
+    if (!allowed || (!assignmentId && !l.autoSync) || !pending || !online || !ready || busy) return;
     if (meta?.log[0]?.result.startsWith("Conflit") || meta?.log[0]?.result.startsWith("Archive trop")) return;
     const timer = setTimeout(() => void send.current(), meta?.log[0]?.result.startsWith("Envoi interrompu") ? 60000 : 3000);
     return () => clearTimeout(timer);
-  }, [l, meta, allowed, pending, online, ready, busy]);
-  return { online, busy, event, pending, log: meta?.log ?? [], version: meta?.version ?? 0, canRestore: isEmpty(l), restore, push };
+  }, [l, meta, allowed, pending, online, ready, busy, assignmentId]);
+  return { online, busy, hydrated: !!meta, event, pending, log: meta?.log ?? [], version: meta?.version ?? 0, canRestore: isEmpty(l), restore, push };
 }
 export type SyncState = ReturnType<typeof useLedgerSync>;

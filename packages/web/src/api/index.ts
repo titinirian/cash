@@ -5,6 +5,7 @@ import { authAudit, auditedAuth } from "./routes/auth-audit";
 import { reporting } from "./routes/reporting";
 import { team } from "./routes/team";
 import { ledgerSync } from "./routes/ledger-sync";
+import { supervision } from "./routes/supervision";
 
 // API features are oRPC procedures, one file per feature in ./routes/,
 // composed into this router — typed end-to-end via the clients
@@ -16,6 +17,7 @@ export const router = {
   ping,
   reporting,
   ledgerSync,
+  supervision,
   team,
   authAudit,
 };

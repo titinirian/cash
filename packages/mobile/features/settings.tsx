@@ -44,6 +44,8 @@ export function Settings({
   open,
   logout,
   go,
+  assigned,
+  supervise,
 }: {
   l: Ledger;
   save: Save;
@@ -53,6 +55,8 @@ export function Settings({
   demo: boolean;
   open: Open;
   logout: () => void;
+  assigned: boolean;
+  supervise: boolean;
   go: (p: Page) => void;
 }) {
   const [point, setPoint] = useState(l.point);
@@ -148,7 +152,7 @@ export function Settings({
           <View style={{ flex: 1 }}>
             <T weight={4}>{agent}</T>
             <T size={12} color={C.muted}>
-              {manager ? "Responsable" : "Agent"} · {demo ? "Session de démonstration" : l.point}
+              {manager && !assigned ? "Responsable" : "Agent"} · {demo ? "Session de démonstration" : l.point}
             </T>
           </View>
           {demo ? (
@@ -162,8 +166,10 @@ export function Settings({
         <>
           <Card style={{ padding: 15, gap: 11 }}>
             <Section title="Point de service" />
-            <Field label="Nom commercial" value={point} onChangeText={setPoint} maxLength={45} />
-            <Field label="Zone" value={zone} onChangeText={setZone} maxLength={45} />
+            {assigned ? <T color={C.muted}>{l.point} · {l.zone} (affectation définie par le responsable)</T> : <>
+              <Field label="Nom commercial" value={point} onChangeText={setPoint} maxLength={45} />
+              <Field label="Zone" value={zone} onChangeText={setZone} maxLength={45} />
+            </>}
             <Field
               label="Téléphone principal"
               value={phone}
@@ -290,8 +296,9 @@ export function Settings({
           </Card>
         </>
       )}
-      {!demo && manager && <Team {...{ l, save, agent, now }} />}
+      {supervise && <Team {...{ l, save, agent, now }} />}
       <Card style={{ padding: 15, gap: 8 }}>
+        {supervise && <TextLink title="Supervision des Cash Points" onPress={() => go("supervision")} />}
         <TextLink title="Journal d’audit" onPress={() => go("audit")} />
         <TextLink title="Stockage et synchronisation" onPress={() => go("network")} />
       </Card>
@@ -441,8 +448,8 @@ export function AlertsPage({ l, now, go }: { l: Ledger; now: string; go: (p: Pag
     </View>
   );
 }
-export function Network({ l, demo, manager, go, sync, save, agent, now }: {
-  l: Ledger; demo: boolean; manager: boolean; go: (p: Page) => void; sync: SyncState; save: Save; agent: string; now: string;
+export function Network({ l, demo, manager, assigned, go, sync, save, agent, now }: {
+  l: Ledger; demo: boolean; manager: boolean; assigned: boolean; go: (p: Page) => void; sync: SyncState; save: Save; agent: string; now: string;
 }) {
   const [confirm, setConfirm] = useState(false);
   return <View style={{ gap: 15 }}>
@@ -451,16 +458,16 @@ export function Network({ l, demo, manager, go, sync, save, agent, now }: {
       <Row><IconBox name="server-outline" /><View style={{ flex: 1 }}><T weight={4}>{demo ? "Espace de démonstration" : !sync.online ? "Hors ligne" : sync.pending ? "1 révision en attente" : "Disponible"}</T>
       <T size={12} color={C.muted}>{demo ? "Aucune donnée fictive n’est transmise." : "Les SMS, références, notes, numéros et justificatifs restent sur cet appareil."}</T></View></Row>
       {demo && <TextLink title="Ouvrir les paramètres" onPress={() => go("settings")} />}
-      {!demo && !manager && <AlertLine message="La synchronisation du registre est réservée au responsable." />}
-      {!demo && manager && <>
-        <Row style={{justifyContent:"space-between"}}><T size={13}>Synchroniser automatiquement au retour du réseau</T><Switch value={!!l.autoSync} onValueChange={(v) => save(audit({...l, autoSync:v}, "Préférences de synchronisation", v ? "Automatique" : "Manuelle", agent, now), "Préférence enregistrée.")} /></Row>
+      {assigned && <T size={12} color={C.muted}>Les opérations du registre sont envoyées automatiquement lorsque l’application est ouverte et connectée.</T>}
+      {!demo && (manager || assigned) && <>
+        {manager && <Row style={{justifyContent:"space-between"}}><T size={13}>Synchroniser automatiquement au retour du réseau</T><Switch value={!!l.autoSync} onValueChange={(v) => save(audit({...l, autoSync:v}, "Préférences de synchronisation", v ? "Automatique" : "Manuelle", agent, now), "Préférence enregistrée.")} /></Row>}
         <Btn title={sync.busy ? "Synchronisation…" : "Envoyer une révision"} icon="cloud-upload-outline" disabled={!sync.online || sync.busy || !sync.pending} onPress={() => void sync.push()} />
-        {sync.canRestore && <Btn title={confirm ? "Confirmer la restauration du registre" : "Restaurer la dernière révision"} variant="secondary" disabled={!sync.online || sync.busy} onPress={() => { if (confirm) void sync.restore(); else setConfirm(true); }} />}
+        {manager && sync.canRestore && <Btn title={confirm ? "Confirmer la restauration du registre" : "Restaurer la dernière révision"} variant="secondary" disabled={!sync.online || sync.busy} onPress={() => { if (confirm) void sync.restore(); else setConfirm(true); }} />}
         {confirm && sync.canRestore && <AlertLine message="Disponible uniquement si le registre local est vide. Les SMS, notes et justificatifs ne font pas partie de l’archive." />}
       </>}
       {!!sync.event && <AlertLine message={sync.event} />}
     </Card>
-    {!demo && manager && <Card style={{padding:15,gap:9}}><T weight={4}>Journal · version distante {sync.version}</T>
+    {!demo && (manager || assigned) && <Card style={{padding:15,gap:9}}><T weight={4}>Journal · version distante {sync.version}</T>
       {sync.log.length === 0 && <T color={C.muted} size={12}>Aucune tentative de synchronisation.</T>}
       {sync.log.map((x,i) => <View key={`${x.date}-${i}`} style={{gap:3}}><T size={12}>{x.result} · {x.count} opération(s)</T><T size={11} color={C.muted}>{dateLabel(new Date(x.date).toISOString())} · {clock(new Date(x.date).toISOString())}</T></View>)}
     </Card>}

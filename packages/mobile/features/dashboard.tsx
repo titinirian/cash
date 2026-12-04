@@ -40,6 +40,7 @@ export type Page =
   | "accounts"
   | "sms"
   | "reports"
+  | "supervision"
   | "settings"
   | "closure"
   | "audit"

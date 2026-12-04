@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View } from "react-native";
 import { getMeta, setMeta } from "../../features/storage";
 import { Welcome } from "../../features/welcome";
-import Workspace, { Login } from "../../features/workspace";
-import { Brand, C, Card, T } from "../../features/ui";
+import Workspace from "../../features/workspace";
+import { LoginScreen } from "../../features/login";
+import { C } from "../../features/ui";
 import { restore, type SessionUser } from "../../lib/session";
 
 const welcomeKey = "welcome-seen";
@@ -45,25 +45,8 @@ export default function CashPoint() {
   if (screen.name === "welcome") return <Welcome start={() => void start("login")} showDemo={() => void start("demo")} starting={starting} />;
   if (screen.name === "demo") return <Workspace onLogout={openLogin} />;
   if (screen.name === "workspace") return <Workspace initialUser={screen.user} onLogout={openLogin} />;
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 18 }}>
-          <View style={{ width: "100%", maxWidth: 456, alignSelf: "center", gap: 16 }}>
-            <Brand />
-            <Card style={{ padding: 19, gap: 14 }}>
-              <View style={{ gap: 4 }}>
-                <T size={24} weight={4} style={{ letterSpacing: -0.75 }}>Connexion professionnelle</T>
-                <T size={13} color={C.muted}>Connectez-vous pour accéder au registre de votre point.</T>
-              </View>
-              <Login
-                onLogin={(user) => setScreen({ name: "workspace", user })}
-                onBack={() => setScreen({ name: "welcome" })}
-              />
-            </Card>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
+  return <LoginScreen
+    onLogin={(user) => setScreen({ name: "workspace", user })}
+    onBack={() => setScreen({ name: "welcome" })}
+  />;
 }

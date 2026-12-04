@@ -17,7 +17,7 @@ const entry = z.object({
   commission: natural, fee: natural, date: stamp, status: z.enum(["confirmed", "pending", "review", "manual", "reversed"]), moves: amounts, agent: short,
   authorId: id.optional(), linked: id.optional(), category: short.optional(), originalKind: kind.optional(),
 }).strict();
-const content = z.object({
+export const registerContent = z.object({
   accounts: z.array(z.object({ id, provider, name: short, opening: natural, observed: natural.optional(), reported: natural.optional(), threshold: natural, active: z.boolean().optional() }).strict()).max(100),
   entries: z.array(entry).max(15000),
   closures: z.array(z.object({ id, day: z.iso.date(), date: stamp, expected: amounts, counted: amounts, reopened: z.boolean().optional() }).strict()).max(15000),
@@ -25,7 +25,7 @@ const content = z.object({
   audit: z.array(z.object({ id, label: short, date: stamp, agent: short }).strict()).max(35000),
   point: short, zone: short, cashOpening: natural, cashThreshold: natural, expenseThreshold: natural, alerts: z.boolean(), categories: z.array(short).max(30).optional(),
 }).strict();
-type Register = z.infer<typeof content>;
+export type Register = z.infer<typeof registerContent>;
 const posted = new Set(["confirmed", "manual", "reversed"]);
 function canonical(x: unknown): unknown {
   if (Array.isArray(x)) return x.map(canonical);
@@ -67,32 +67,35 @@ function validHistory(before: Register | undefined, after: Register) {
     return next.status === "reversed" && x.status !== "reversed" && encode({ ...x, status: next.status }) === encode(next) && reversals.has(x.id);
   });
 }
-const latest = (owner: string) => db.select().from(table).where(eq(table.owner, owner)).orderBy(desc(table.base)).limit(1).then((r) => r[0]);
+export const latestRevision = (owner: string) => db.select().from(table).where(eq(table.owner, owner)).orderBy(desc(table.base)).limit(1).then((r) => r[0]);
 export const ledgerSync = {
   history: manager.handler(({ context }) => db.select({ base: table.base, count: table.count, date: table.createdAt }).from(table).where(eq(table.owner, context.user.id)).orderBy(desc(table.base)).limit(20)),
   pull: manager.handler(async ({ context }) => {
-    const row = await latest(context.user.id);
-    return row ? { version: row.base + 1, content: content.parse(JSON.parse(row.content)) } : null;
+    const row = await latestRevision(context.user.id);
+    return row ? { version: row.base + 1, content: registerContent.parse(JSON.parse(row.content)) } : null;
   }),
-  push: manager.input(z.object({ base: z.number().int().nonnegative(), content })).handler(async ({ context, input }) => {
-    const owner = context.user.id;
-    const body = encode(input.content);
-    if (body.length > 1_500_000) throw new ORPCError("PAYLOAD_TOO_LARGE");
-    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-    const digest = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
-    const read = () => db.select().from(table).where(and(eq(table.owner, owner), eq(table.base, input.base))).limit(1).then((r) => r[0]);
-    const echo = (row: { digest: string; base: number }) => {
-      if (row.digest !== digest) throw new ORPCError("CONFLICT", { message: "Révision distante différente. Aucune donnée n’a été écrasée." });
-      return { version: row.base + 1, digest };
-    };
-    const existing = await read();
-    if (existing) return echo(existing);
-    const prev = await latest(owner);
-    if ((prev ? prev.base + 1 : 0) !== input.base) throw new ORPCError("CONFLICT");
-    if (!validHistory(prev ? content.parse(JSON.parse(prev.content)) : undefined, input.content)) throw new ORPCError("CONFLICT", { message: "L’historique financier ne peut pas être réécrit." });
-    await db.insert(table).values({ owner, base: input.base, digest, content: body, count: input.content.entries.length, createdAt: Date.now() }).onConflictDoNothing();
-    const after = await read();
-    if (!after) throw new ORPCError("INTERNAL_SERVER_ERROR");
-    return echo(after);
+  push: manager.input(z.object({ base: z.number().int().nonnegative(), content: registerContent })).handler(async ({ context, input }) => {
+    return appendRevision(context.user.id, input);
   }),
 };
+
+export async function appendRevision(owner: string, input: { base: number; content: Register }) {
+  const body = encode(input.content);
+  if (body.length > 1_500_000) throw new ORPCError("PAYLOAD_TOO_LARGE");
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  const digest = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  const read = () => db.select().from(table).where(and(eq(table.owner, owner), eq(table.base, input.base))).limit(1).then((r) => r[0]);
+  const echo = (row: { digest: string; base: number }) => {
+    if (row.digest !== digest) throw new ORPCError("CONFLICT", { message: "Révision distante différente. Aucune donnée n’a été écrasée." });
+    return { version: row.base + 1, digest };
+  };
+  const existing = await read();
+  if (existing) return echo(existing);
+  const prev = await latestRevision(owner);
+  if ((prev ? prev.base + 1 : 0) !== input.base) throw new ORPCError("CONFLICT");
+  if (!validHistory(prev ? registerContent.parse(JSON.parse(prev.content)) : undefined, input.content)) throw new ORPCError("CONFLICT", { message: "L’historique financier ne peut pas être réécrit." });
+  await db.insert(table).values({ owner, base: input.base, digest, content: body, count: input.content.entries.length, createdAt: Date.now() }).onConflictDoNothing();
+  const after = await read();
+  if (!after) throw new ORPCError("INTERNAL_SERVER_ERROR");
+  return echo(after);
+}

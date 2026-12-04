@@ -14,6 +14,9 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import * as LocalAuth from "expo-local-authentication";
 import { nativeSms } from "./sms-native";
 import { intakeSms } from "./sms-intake";
+import { useAssignment, type Assignment } from "./assignment";
+import { Supervision } from "./supervision";
+import { Login } from "./login";
 import { useLedgerSync } from "./ledger-sync";
 import { load, store } from "./storage";
 import * as NetworkStatus from "expo-network";
@@ -33,17 +36,17 @@ import {
   AlertLine,
   Brand,
   Btn,
-  Field,
   Tag,
   type IconName,
 } from "./ui";
 import { audit, fixture, empty, moment, dateLabel, type Ledger } from "./ledger";
-import { login, logout, refreshSession, sessionExpired, type SessionUser } from "../lib/session";
+import { logout, refreshSession, sessionExpired, type SessionUser } from "../lib/session";
 const labels: Record<Page, [string, IconName]> = {
   home: ["Tableau de bord", "grid-outline"],
   operations: ["Opérations", "swap-horizontal-outline"],
   accounts: ["Soldes & comptes", "layers-outline"],
   sms: ["Rapprochement SMS", "chatbox-ellipses-outline"],
+  supervision: ["Supervision", "business-outline"],
   reports: ["Rapports", "bar-chart-outline"],
   settings: ["Paramètres", "settings-outline"],
   closure: ["Clôture journalière", "lock-closed-outline"],
@@ -53,7 +56,7 @@ const labels: Record<Page, [string, IconName]> = {
 };
 const groups: [string, Page[]][] = [
   ["ESPACE DE TRAVAIL", ["home", "operations", "accounts", "sms", "reports"]],
-  ["GESTION", ["closure", "settings"]],
+  ["GESTION", ["supervision", "closure", "settings"]],
 ];
 const demoUser: SessionUser = { id: "demo", name: "Tiavina Onja", role: "manager" };
 function useOnline() {
@@ -89,6 +92,7 @@ function SideNav({
   checks,
   manager,
   online,
+  supervise,
 }: {
   l: Ledger;
   page: Page;
@@ -97,6 +101,7 @@ function SideNav({
   checks: number;
   manager: boolean;
   online: boolean;
+  supervise: boolean;
 }) {
   return (
     <View style={s.sidebar}>
@@ -138,7 +143,7 @@ function SideNav({
             >
               {title}
             </T>
-            {links.map((x) => (
+            {links.filter((x) => x !== "supervision" || supervise).map((x) => (
               <Pressable
                 key={x}
                 accessibilityRole="button"
@@ -320,93 +325,55 @@ function NavMobile({
     </View>
   );
 }
-export function Login({ onLogin, onBack }: { onLogin: (u: SessionUser) => void; onBack?: () => void }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const submitting = useRef(false);
-  const [reveal, setReveal] = useState(false);
-  const [err, setErr] = useState("");
-  const submit = async () => {
-    if (submitting.current || !email.trim() || !password) return;
-    submitting.current = true;
-    setBusy(true);
-    setErr("");
-    try {
-      onLogin(await login(email.trim(), password));
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Connexion indisponible.");
-    } finally {
-      submitting.current = false;
-      setBusy(false);
-    }
-  };
-  return (
-    <View style={{ gap: 13 }}>
-      <AlertLine message="Connexion réservée aux comptes provisionnés. N’utilisez pas de données réelles avant la validation du pilote." />
-      <Field
-        label="Adresse e-mail"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-        placeholder="nom@exemple.mg"
-      />
-      <Field
-        label="Mot de passe"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry={!reveal}
-        autoCapitalize="none"
-        autoComplete="current-password"
-        onSubmitEditing={() => {
-          if (email && password && !busy) void submit();
-        }}
-      />
-      <Btn
-        title={reveal ? "Masquer le mot de passe" : "Afficher le mot de passe"}
-        variant="quiet"
-        onPress={() => setReveal(!reveal)}
-      />
-      {!!err && <AlertLine message={err} />}
-      <Btn
-        title={busy ? "Connexion…" : "Se connecter"}
-        icon="log-in-outline"
-        disabled={!email.trim() || !password || busy}
-        onPress={() => void submit()}
-      />
-      {onBack && (
-        <Btn title="Retour à la présentation" icon="arrow-back" variant="quiet" disabled={busy} onPress={() => { if (!submitting.current) onBack(); }} />
-      )}
-    </View>
-  );
-}
 export default function Workspace({ initialUser, onLogout }: { initialUser?: SessionUser; onLogout: () => void }) {
+  const [user, setUser] = useState(initialUser ?? demoUser);
+  const online = useOnline();
+  const isAgent = user.role === "agent";
+  const assignment = useAssignment(user.id, isAgent, online);
+  if (isAgent && !assignment.current) return <SafeAreaView style={s.safe}>
+    <View style={{flex: 1, width: "100%", maxWidth: 440, alignSelf: "center", justifyContent: "center", padding: 22, gap: 16}}>
+      <Brand />
+      <T size={24} weight={4}>{assignment.current === undefined || assignment.remote === undefined ? "Vérification de l’affectation" : "Aucun Cash Point attribué"}</T>
+      <T color={C.muted}>{online ? "Le responsable doit vous attribuer un Cash Point avant la première saisie." : "Connectez-vous au réseau pour recevoir votre première affectation."}</T>
+      {!!assignment.issue && <AlertLine message={assignment.issue} />}
+      <Btn title="Réessayer" variant="secondary" disabled={!online} onPress={assignment.retry} />
+      <Btn title="Se déconnecter" variant="quiet" onPress={() => { void logout().catch(() => {}); onLogout(); }} />
+    </View>
+  </SafeAreaView>;
+  const current = isAgent ? assignment.current ?? undefined : undefined;
+  const target = current && assignment.remote && current.id !== assignment.remote.id ? assignment.remote : undefined;
+  return <RegisterWorkspace key={current?.id ?? user.id} initialUser={user} onLogin={setUser} onLogout={onLogout}
+    assignment={current} target={target} onTransfer={assignment.choose} assignmentIssue={assignment.issue} online={online} />;
+}
+
+function RegisterWorkspace({ initialUser: user, onLogin, onLogout, assignment, target, onTransfer, assignmentIssue, online }: {
+  initialUser: SessionUser; onLogin: (user: SessionUser) => void; onLogout: () => void; assignment?: Assignment;
+  target?: Assignment; onTransfer: (next: Assignment) => Promise<void>; assignmentIssue: string; online: boolean;
+}) {
   const { width } = useWindowDimensions();
   const desktop = width >= 980;
   const wide = width >= 1150;
   const compact = width < 690;
-  const [page, setPage] = useState<Page>("home");
+  const [page, setPage] = useState<Page>(() => user.id !== "demo" && user.role === "manager" ? "supervision" : "home");
   const [dialog, setDialog] = useState<Parameters<Open>[0] | { type: "menu" } | null>(null);
-  const [l, setLedger] = useState<Ledger>(() => initialUser ? empty() : fixture());
-  const [user, setUser] = useState<SessionUser>(initialUser ?? demoUser);
+  const [l, setLedger] = useState<Ledger>(() => user.id === "demo" ? fixture() : empty());
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
   const [ready, setReady] = useState(false);
-  const [locked, setLocked] = useState(!!initialUser && Platform.OS !== "web");
+  const [locked, setLocked] = useState(user.id !== "demo" && Platform.OS !== "web");
   const [unlockError, setUnlockError] = useState("");
   const [authenticating, setAuthenticating] = useState(false);
   const lockStarted = useRef(0);
   const stateRef = useRef<{ ledger: Ledger; scope: string }>({ ledger: l, scope: "demo" });
   const storageWrite = useRef(Promise.resolve());
   const list = useRef<ScrollView>(null);
-  const online = useOnline();
   const demo = user.id === "demo";
   const manager = user.role === "manager";
   const agent = user.name;
   const now = moment(demo);
-  const scope = demo ? "demo" : `account-${user.ownerId || user.id}`;
+  const supervise = !demo && manager;
+  const localManager = manager || !!assignment;
+  const scope = assignment ? `assignment-${assignment.id}` : demo ? "demo" : `account-${user.ownerId || user.id}`;
   const principal = useRef(user.id);
   principal.current = user.id;
   if (stateRef.current.scope !== scope) stateRef.current = { scope, ledger: l };
@@ -437,7 +404,10 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
     let live = true;
     storageWrite.current.catch(() => {}).then(() => load(scope))
       .then((value) => {
-        if (live) replace(value ?? (demo ? fixture() : empty()));
+        if (live) {
+          const ledger = value ?? (demo ? fixture() : empty());
+          replace(assignment ? { ...ledger, point: assignment.point, zone: assignment.zone } : ledger);
+        }
       })
       .catch(() => {
         if (live)
@@ -449,7 +419,7 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
     return () => {
       live = false;
     };
-  }, [scope, demo, user.id, replace]);
+  }, [scope, demo, user.id, replace, assignment]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 4500);
@@ -460,19 +430,8 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
     setDialog(null);
     list.current?.scrollTo({ y: 0, animated: false });
   };
-  const switchTo = (u: SessionUser) => {
-    if (principal.current === u.id) return;
-    principal.current = u.id;
-    setReady(false);
-    setProblem("");
-    setUnlockError("");
-    setLocked(u.id !== "demo" && Platform.OS !== "web");
-    setLedger(u.id === "demo" ? fixture() : empty());
-    setUser(u);
-    go("home");
-  };
   const save: Save = (next, msg) => {
-    if (problem || !ready || locked || principal.current !== user.id) return;
+    if (problem || !ready || locked || target || principal.current !== user.id) return;
     const current = stateRef.current.ledger;
     if (current !== l) {
       const onlyAudit = (Object.keys(next) as (keyof Ledger)[]).every((key) => key === "audit" || next[key] === l[key]);
@@ -488,10 +447,22 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
       .then(() => { if (principal.current === user.id) setNotice(msg); })
       .catch(() => { if (principal.current === user.id) setProblem("L’écriture locale a échoué. Ne poursuivez pas les saisies avant résolution."); });
   };
-  const sync = useLedgerSync(scope, l, save, ready && !problem && !locked, online, !demo && manager);
+  const sync = useLedgerSync(scope, l, save, ready && !problem && !locked, online, supervise || !!assignment, assignment?.id);
+  const transferring = useRef(false);
+  const currentTarget = useRef(target);
+  currentTarget.current = target;
+  useEffect(() => {
+    if (!target) return;
+    setDialog(null);
+    if (!ready || locked || problem || !online || !sync.hydrated || sync.busy || sync.pending || transferring.current) return;
+    transferring.current = true;
+    void storageWrite.current.then(async () => {
+      if (currentTarget.current?.id === target.id && stateRef.current.ledger === l) await onTransfer(target);
+    }).catch(() => setProblem("L’ancien registre n’a pas pu être conservé.")).finally(() => { transferring.current = false; });
+  }, [target, ready, locked, problem, online, sync.hydrated, sync.busy, sync.pending, onTransfer, l]);
   const senders = JSON.stringify(l.capturesSms ? (l.smsSources ?? []).map((r) => r.sender) : []);
   useEffect(() => {
-    if (!nativeSms || demo || !ready || problem) return;
+    if (!nativeSms || demo || !ready || problem || target) return;
     const module = nativeSms;
     let enabled = true;
     let reading = false;
@@ -519,11 +490,11 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
       void receipt(); timer = setInterval(() => void receipt(), 4000);
     }).catch(() => { if (enabled) setNotice("Configuration de la réception Android indisponible."); });
     return () => { enabled = false; if (timer) clearInterval(timer); };
-  }, [senders, demo, ready, problem, scope, agent, replace]);
-  const open: Open = (x) => setDialog(x);
+  }, [senders, demo, ready, problem, scope, agent, replace, target]);
+  const open: Open = (x) => { if (!target) setDialog(x); };
   const close = () => setDialog(null);
   const quit = () => {
-    if (ready && !problem) {
+    if (ready && !problem && !target) {
       const recorded = audit(stateRef.current.ledger, "Déconnexion", "Fin de session", agent, now);
       storageWrite.current = storageWrite.current.catch(() => {}).then(() => store(scope, recorded));
     }
@@ -533,8 +504,8 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
   const quitRef = useRef(quit);
   quitRef.current = quit;
   const checks = l.messages.filter((x) => x.state === "pending").length;
-  const shared = { l, now, mobile: compact, save, go, open, demo, agent, manager, userId: user.id };
-  const ownEntries = manager ? l.entries : l.entries.filter((e) => e.authorId === user.id);
+  const shared = { l, now, mobile: compact, save, go, open, demo, agent, manager: localManager, userId: user.id };
+  const ownEntries = localManager ? l.entries : l.entries.filter((e) => e.authorId === user.id);
   useEffect(() => {
     if (demo) return;
     let active = true;
@@ -549,6 +520,8 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
   }, [demo, online, user.id]);
   const screen = () => {
     switch (page) {
+      case "supervision":
+        return supervise ? <Supervision onTeam={() => go("settings")} /> : null;
       case "home":
         return <Dashboard {...shared} wide={wide} visibleEntries={ownEntries} />;
       case "operations":
@@ -560,13 +533,13 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
       case "reports":
         return <Reports {...shared} l={{...l, entries: ownEntries}} />;
       case "settings":
-        return <Settings {...shared} logout={quit} />;
+        return <Settings {...shared} assigned={!!assignment} supervise={supervise} logout={quit} />;
       case "closure":
         return <ClosurePage {...shared} />;
       case "audit":
-        return <AuditPage {...shared} />;
+        return <AuditPage {...shared} manager={manager} />;
       case "network":
-        return <Network {...shared} sync={sync} />;
+        return <Network {...shared} manager={manager} assigned={!!assignment} sync={sync} />;
       case "alerts":
         return <AlertsPage {...shared} />;
     }
@@ -603,7 +576,7 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
           />
         );
       case "login":
-        return <Login onLogin={switchTo} />;
+        return <Login onLogin={onLogin} />;
       case "menu":
         return (
           <View style={{ gap: 6 }}>
@@ -614,13 +587,14 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
                 "accounts",
                 "sms",
                 "reports",
+                "supervision",
                 "closure",
                 "settings",
                 "audit",
                 "network",
                 "alerts",
               ] as Page[]
-            ).map((p) => (
+            ).filter((p) => p !== "supervision" || supervise).map((p) => (
               <Pressable
                 key={p}
                 onPress={() => go(p)}
@@ -666,7 +640,7 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View style={s.shell}>
-          {desktop && <SideNav {...{ l, page, go, agent, checks, manager, online }} />}
+          {desktop && <SideNav {...{ l, page, go, agent, checks, manager, online, supervise }} />}
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={[s.header, { paddingHorizontal: desktop ? 24 : 15 }]}>
               <Row style={{ justifyContent: "space-between", flex: 1 }}>
@@ -733,7 +707,13 @@ export default function Workspace({ initialUser, onLogout }: { initialUser?: Ses
             >
               <View style={{ width: "100%", maxWidth: 1270, alignSelf: "center", gap: 14 }}>
                 {problem && <AlertLine message={problem} />}
-                {screen()}
+                {assignment && !target && page === "home" && <Row gap={8}><IconBox name="storefront-outline" size={30} /><T weight={4} style={{ flex: 1 }}>{assignment.point} · {assignment.zone}</T></Row>}
+                {target ? <>
+                  <AlertLine message={`Nouvelle affectation : ${target.point}. Le registre de ${assignment?.point} est conservé à son point d’origine. Les saisies reprennent après l’envoi des opérations en attente.`} />
+                  {!!assignmentIssue && <AlertLine message={assignmentIssue} />}
+                  <Network {...shared} manager={false} assigned sync={sync} />
+                  <Btn title="Se déconnecter" variant="quiet" onPress={quit} />
+                </> : screen()}
                 {desktop && page === "home" && (
                   <Row style={{ justifyContent: "space-between", marginTop: 2 }}>
                     <T size={10} color={C.faint}>

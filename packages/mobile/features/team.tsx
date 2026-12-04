@@ -19,7 +19,7 @@ export function Team({ l, save, agent, now }: { l: Ledger; save: Save; agent: st
   useEffect(() => { void load(); }, []);
   return <Card style={{gap:12,padding:15}}>
     <Section title="Équipe du Cash Point" action={<Btn title={active ? "Fermer" : "Ajouter un agent"} variant="secondary" onPress={() => { setActive(!active); setPassword(""); }} />} />
-    <T size={12} color={C.muted}>Les agents se connectent sur le même appareil que le responsable. Ils utilisent le même registre local, mais ne consultent que l’historique de leurs propres saisies.</T>
+    <T size={12} color={C.muted}>Chaque agent utilise son propre compte et son propre appareil. Après la création du compte, attribuez-lui un point dans Supervision.</T>
     {members.map((x) => <Row key={x.id} style={{justifyContent:"space-between", flexWrap:"wrap"}}>
       <View><T weight={4} size={13}>{x.name}</T><T size={11} color={C.muted}>{x.email} · {x.role === "disabled" ? "Suspendu" : "Actif"}</T></View>
       <Btn title={confirm === x.id ? "Confirmer" : x.role === "disabled" ? "Réactiver" : "Suspendre"} variant="quiet" disabled={busy} onPress={async () => {
